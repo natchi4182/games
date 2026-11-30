@@ -272,6 +272,7 @@ function bgmWant() {
   if (scene === Fest) return Fest.t > 3 ? (Fest.kind === 'eve' ? 'delivery' : 'victory') : null;
   if (scene === NameEntry) return 'victory';
   if (scene === Ranking) return 'report';
+  if (scene === Stamps) return 'theme';
   if (scene === Final) return Final.t > 3 ? (Final.good ? 'victory' : 'gloom') : null;
   return null;
 }
@@ -3901,8 +3902,9 @@ const Title = {
     this.btns = [
       Btn(52, 446, 256, 60, '作戦開始', () => { G.mode = 'campaign'; G.idx = 0; G.results = []; G.entered = false; G.codename = pick(CODENAMES); go(Prologue); }, { glow: true, size: 21, sub: 'OPERATION  START' }),
       Btn(52, 518, 124, 48, '訓練モード', () => go(Training), { kind: 'dark', size: 15, sub: 'TRAINING' }),
-      Btn(120, 578, 120, 28, sndLabel(), () => { muted = !muted; try { localStorage.setItem('santa_muted', muted ? '1' : '0'); } catch (e) {} this.btns[2].label = sndLabel(); }, { kind: 'ghost', size: 11 }),
+      Btn(52, 578, 124, 28, sndLabel(), () => { muted = !muted; try { localStorage.setItem('santa_muted', muted ? '1' : '0'); } catch (e) {} this.btns[2].label = sndLabel(); }, { kind: 'ghost', size: 11 }),
       Btn(184, 518, 124, 48, 'ランキング', () => go(Ranking), { kind: 'dark', size: 15, sub: 'HALL OF FAME' }),
+      Btn(184, 578, 124, 28, 'LINEスタンプ', () => go(Stamps), { kind: 'ghost', size: 11, tc: '#3ee68a', line: true }),
     ];
     const mkF = (x, face, kind) => ({ x, y: 0, vx: 0, vy: 0, face, hp: 100, st: 'idle', t: 0, isP: kind === 'santa', walk: 0, flash: 0, rig: newRig(kind) });
     this.S = mkF(-80, 1, 'santa'); this.K = mkF(W + 80, -1, 'krampus');
@@ -4019,6 +4021,7 @@ const Title = {
     // メニュー
     if (t > 2.35) {
       this.btns.forEach((b, i) => { const q = clamp((t - 2.35 - i * .08) * 5, 0, 1); cx.save(); cx.globalAlpha = q; cx.translate((1 - q) * (i % 2 ? 60 : -60), 0); drawBtn(b, t); cx.restore(); });
+      { const lb = this.btns.find(b => b.line), q2 = clamp((t - 2.8) * 3, 0, 1); if (lb && q2 > 0) { cx.save(); cx.globalAlpha = q2; cx.translate(lb.x + lb.w - 4, lb.y - 2); cx.rotate(.18); cx.scale(1 + Math.sin(gT * 5) * .06, 1 + Math.sin(gT * 5) * .06); cx.fillStyle = '#06c755'; rr(-17, -8, 34, 15, 7); cx.fill(); text('NEW', 0, 4, 9, '#fff'); cx.restore(); } }
       const q = clamp((t - 2.6) * 3, 0, 1); drawSeasonBadge(W / 2, 410, q); cx.globalAlpha = q;
       if (save.best) spaced(`BEST ${save.best.toFixed(1)}%  ·  RANK ${save.bestRank}`, W / 2, 622, 10, GOLD, 2);
       else text('全6ミッションの達成率で、あなたの評価が決まる', W / 2, 622, 11, '#9a937e', 'center', 'normal');
@@ -5574,7 +5577,80 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // テスト用フック
-window.__santa = { go, scenes: { Title, Prologue, Briefing, Play, Result, Final, Training, Alert, NameEntry, Ranking, Fest }, G, MISSIONS, EXTRA };
+// =====================================================================
+//  LINEスタンプ紹介（タイトルの「LINEスタンプ」から）
+// =====================================================================
+// LINE STORE のスタンプのページ。空のときは「近日発売」と表示する
+const LINE_STAMP_URL = '';
+const LINE_GREEN = '#06c755';
+const STAMP_N = 24, STAMP_LINES = ['OK！', '任せろ！', 'かかってこい！', 'ちーん…', 'やったー！', 'メリクリ！', 'ラジャー！', 'ありがとう！', 'ゆるさん！！', '…見てるぞ', 'フハハハ！', 'ぐぬぬ…',
+  'やられた…', 'すぐ行く！', 'ひらめいた！', 'おやすみ〜', 'ホーホーホー！', 'プレゼントだよ！', 'いい子にしてた？', 'メリークリスマス！', 'クリぼっち…', 'くれてやる！', '配達中！', 'ジングルベル♪'];
+const STAMP_IMG = [];
+function stampImgs() { if (STAMP_IMG.length) return; for (let i = 1; i <= STAMP_N; i++) { const im = new Image(); im.src = `line-stamps/${String(i).padStart(2, '0')}.png`; STAMP_IMG.push(im); } }
+const stampReady = im => im && im.complete && im.naturalWidth > 0;
+const Stamps = {
+  ...BtnMix,
+  enter() {
+    stampImgs(); this.t = 0; this.page = 0; this.pt = 0; this.sel = -1; this.selT = 0;
+    const turn = d => { this.page = (this.page + d + 2) % 2; this.pt = 0; SFX.flip && SFX.flip(); };
+    this.btns = [
+      Btn(18, 470, 44, 40, '◀', () => turn(-1), { kind: 'ghost', size: 16 }),
+      Btn(W - 62, 470, 44, 40, '▶', () => turn(1), { kind: 'ghost', size: 16 }),
+      Btn(40, 520, 280, 52, LINE_STAMP_URL ? 'LINE STORE で見る' : '近日発売！', () => { if (LINE_STAMP_URL) { try { window.open(LINE_STAMP_URL, '_blank', 'noopener'); } catch (e) {} } else { this.sel = -1; floatText('もうすぐ発売！', W / 2, 510, LINE_GREEN, 18); } }, { glow: true, size: 18, sub: LINE_STAMP_URL ? 'GET THE STICKERS' : 'COMING SOON' }),
+      Btn(110, 584, 140, 34, 'タイトルへ', () => go(Title), { kind: 'dark', size: 13 }),
+    ];
+  },
+  cell(i) { const k = i % 12, c = k % 3, r = Math.floor(k / 3); return { x: 18 + c * 110, y: 118 + r * 86, w: 104, h: 80 }; },
+  update(dt) { this.t += dt; this.pt += dt; if (this.sel >= 0) this.selT += dt; },
+  down(x, y) {
+    if (this.sel >= 0) { this.sel = -1; return; }
+    for (let k = 0; k < 12; k++) { const i = this.page * 12 + k, c = this.cell(i); if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) { this.sel = i; this.selT = 0; SFX.click(); tone(880 + k * 40, .08, 'triangle', .05); return; } }
+    BtnMix.down.call(this, x, y);
+  },
+  draw(dt) {
+    const t = this.t;
+    const bg = cx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#07130c'); bg.addColorStop(.5, '#0d0a14'); bg.addColorStop(1, '#1a0810'); cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+    // 回る光
+    cx.save(); cx.translate(W / 2, 300); cx.rotate(t * .1); cx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 12; i++) { cx.rotate(Math.PI / 6); const g = cx.createLinearGradient(0, 0, 420, 0); g.addColorStop(0, 'rgba(6,199,85,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = g; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(420, -30); cx.lineTo(420, 30); cx.fill(); }
+    cx.restore();
+    drawSnow(dt, .3);
+    // 見出し
+    const hk = clamp(t * 4, 0, 1);
+    cx.save(); cx.globalAlpha = hk; cx.translate(W / 2, 46); cx.scale(1 + (1 - hk) * .6, 1 + (1 - hk) * .6);
+    cx.fillStyle = LINE_GREEN; rr(-58, -16, 116, 30, 15); cx.fill(); text('LINE', 0, 6, 17, '#fff'); cx.restore();
+    cx.save(); cx.globalAlpha = hk; serifText('公式スタンプ', W / 2, 88, 22, '#fff'); cx.restore();
+    spaced(LINE_STAMP_URL ? `全${STAMP_N}種  発売中！` : `全${STAMP_N}種  近日発売`, W / 2, 106, 9, GOLD2, 3);
+    // スタンプの一覧（白いカードに並べる）
+    for (let k = 0; k < 12; k++) {
+      const i = this.page * 12 + k, c = this.cell(i), q = clamp((this.pt - k * .04) * 5, 0, 1); if (q <= 0) continue;
+      const bob = Math.sin(t * 2.4 + k) * 1.5, s = .6 + .4 * (q < 1 ? 1 - Math.pow(1 - q, 3) * Math.cos(q * 9) : 1);
+      cx.save(); cx.globalAlpha = q; cx.translate(c.x + c.w / 2, c.y + c.h / 2 + bob); cx.scale(s, s);
+      cx.fillStyle = '#fff'; rr(-c.w / 2, -c.h / 2, c.w, c.h, 10); cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(6,199,85,.6)'; cx.stroke();
+      const im = STAMP_IMG[i];
+      if (stampReady(im)) { const sc = Math.min((c.w - 8) / im.width, (c.h - 6) / im.height); cx.drawImage(im, -im.width * sc / 2, -im.height * sc / 2, im.width * sc, im.height * sc); }
+      else text(STAMP_LINES[i], 0, 5, 11, '#333');
+      cx.restore();
+    }
+    // ページ表示
+    for (let p = 0; p < 2; p++) { cx.fillStyle = p === this.page ? LINE_GREEN : 'rgba(255,255,255,.3)'; circ(W / 2 - 8 + p * 16, 490, 4); cx.fill(); }
+    text('タップで大きく表示', W / 2, 466, 10, '#9a937e', 'center', 'normal');
+    this.btns.forEach((b, i) => { const q = clamp((t - .3 - i * .06) * 5, 0, 1); cx.save(); cx.globalAlpha = q; if (i === 2) { cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = `rgba(6,199,85,${.15 + .1 * Math.sin(t * 4)})`; bevel(b.x - 6, b.y - 6, b.w + 12, b.h + 12, 14); cx.fill(); cx.restore(); } drawBtn(b, t); cx.restore(); });
+    spaced('© AirIo Creative', W / 2, 632, 8, '#6f6a5a', 2);
+    // 拡大表示
+    if (this.sel >= 0) {
+      const k = clamp(this.selT * 6, 0, 1), s = .5 + .5 * (1 - Math.pow(1 - k, 3)) + Math.sin(this.selT * 8) * .01;
+      cx.fillStyle = `rgba(0,0,0,${.75 * k})`; cx.fillRect(0, 0, W, H);
+      cx.save(); cx.translate(W / 2, 300); cx.scale(s, s); cx.globalAlpha = k;
+      cx.fillStyle = '#fff'; rr(-160, -142, 320, 284, 18); cx.fill();
+      const im = STAMP_IMG[this.sel];
+      if (stampReady(im)) cx.drawImage(im, -150, -130, 300, 260); else text(STAMP_LINES[this.sel], 0, 8, 26, '#333');
+      cx.restore();
+      cx.globalAlpha = k; spaced(`No.${String(this.sel + 1).padStart(2, '0')}  「${STAMP_LINES[this.sel]}」`, W / 2, 470, 12, '#fff', 1, 'center', SERIF); text('タップでもどる', W / 2, 496, 10, '#9a937e', 'center', 'normal'); cx.globalAlpha = 1;
+    }
+  },
+};
+window.__santa = { go, scenes: { Stamps, Title, Prologue, Briefing, Play, Result, Final, Training, Alert, NameEntry, Ranking, Fest }, G, MISSIONS, EXTRA };
 </script>
 </body>
 </html>
