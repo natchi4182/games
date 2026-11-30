@@ -5619,7 +5619,7 @@ const Stamps = {
     const hk = clamp(t * 4, 0, 1);
     cx.save(); cx.globalAlpha = hk; cx.translate(W / 2, 46); cx.scale(1 + (1 - hk) * .6, 1 + (1 - hk) * .6);
     cx.fillStyle = LINE_GREEN; rr(-58, -16, 116, 30, 15); cx.fill(); text('LINE', 0, 6, 17, '#fff'); cx.restore();
-    cx.save(); cx.globalAlpha = hk; serifText('公式スタンプ', W / 2, 88, 22, '#fff'); cx.restore();
+    cx.save(); cx.globalAlpha = hk; serifText('LINEスタンプ', W / 2, 88, 22, '#fff'); cx.restore();
     spaced(LINE_STAMP_URL ? `全${STAMP_N}種  発売中！` : `全${STAMP_N}種  近日発売`, W / 2, 106, 9, GOLD2, 3);
     // スタンプの一覧（白いカードに並べる）
     for (let k = 0; k < 12; k++) {
