@@ -65,6 +65,14 @@ const SEASON = (() => {
   return { m, day, ny, lv: ny ? 0 : lv, left, eve: m === 12 && day === 24, xday: m === 12 && day === 25 };
 })();
 const NY = SEASON.ny;
+// クリスマス（12/25 0:00）までの残りミリ秒。イブ当日も 25日0時まで数える
+function xmasMs() {
+  const n = new Date(), d = new Date(n.getFullYear(), SEASON.m - 1, SEASON.day, n.getHours(), n.getMinutes(), n.getSeconds(), n.getMilliseconds());
+  return new Date(d.getFullYear(), 11, 25) - d;
+}
+function xmasParts() { const ms = Math.max(0, xmasMs()), z = v => String(v).padStart(2, '0'), sec = Math.floor(ms / 1000); return { d: Math.floor(sec / 86400), hms: `${z(Math.floor(sec / 3600) % 24)}:${z(Math.floor(sec / 60) % 60)}:${z(sec % 60)}` }; }
+// 12/1〜12/24 はタイトルとスタンプ画面にカウントダウンを出す
+const COUNTDOWN = !NY && SEASON.m === 12 && SEASON.day <= 24;
 const T_ = (xmas, ny) => NY ? ny : xmas;
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const FONT = '"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,system-ui,sans-serif';
@@ -660,6 +668,7 @@ function hudDeco() {
 }
 // タイトルの季節バッジ
 function drawSeasonBadge(x, y, a) {
+  if (COUNTDOWN) return drawCountdown(x, y, a);
   let big = '', sub = '';
   if (NY) { big = '謹賀新年'; sub = 'お年玉作戦 発令中  ·  1/1〜1/3'; }
   else if (SEASON.lv <= 0) return;
@@ -674,6 +683,25 @@ function drawSeasonBadge(x, y, a) {
   cx.save(); bevel(-w / 2, -17, w, 36, 8); cx.clip(); cx.globalCompositeOperation = 'lighter'; const sx = -w / 2 + ((gT * 120) % (w + 120)) - 60; const sg = cx.createLinearGradient(sx, 0, sx + 40, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, 'rgba(255,230,160,.3)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = sg; cx.fillRect(sx, -17, 40, 36); cx.restore();
   serifText(big, 0, -4, 15, '#fff', 'center', '900');
   spaced(sub, 0, 11, 7, GOLD2, 1.5);
+  cx.restore();
+}
+function drawCountdown(x, y, a) {
+  const { d, hms } = xmasParts(), eve = SEASON.eve, last = d < 7;
+  cx.save(); cx.globalAlpha = a; cx.translate(x, y);
+  const w = 252, h = 48;
+  bevel(-w / 2, -24, w, h, 8); cx.fillStyle = last ? 'rgba(150,8,24,.94)' : 'rgba(10,50,24,.94)'; cx.fill();
+  cx.strokeStyle = goldGrad(-24, 24); cx.lineWidth = 1.4; cx.stroke();
+  cx.save(); bevel(-w / 2, -24, w, h, 8); cx.clip(); cx.globalCompositeOperation = 'lighter'; const sx = -w / 2 + ((gT * 120) % (w + 120)) - 60; const sg = cx.createLinearGradient(sx, 0, sx + 40, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, 'rgba(255,240,200,.18)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = sg; cx.fillRect(-w / 2, -24, w, h); cx.restore();
+  spaced(eve ? 'CHRISTMAS EVE  ·  聖夜まで' : last ? 'FINAL COUNTDOWN  ·  クリスマスまで' : 'CHRISTMAS COUNTDOWN  ·  クリスマスまで', 0, -11, 7, GOLD2, 1.5);
+  // 「あと 12日 03:45:12」
+  const pul = 1 + Math.max(0, Math.cos((Date.now() % 1000) / 1000 * Math.PI * 2)) * .04;
+  if (eve) { cx.save(); cx.scale(pul, pul); spaced(hms, 0, 14, 22, '#fff', 3, 'center', MONO); cx.restore(); }
+  else {
+    serifText('あと', -98, 14, 13, '#fff', 'center', '900');
+    cx.save(); cx.translate(-56, 0); cx.scale(pul, pul); cx.font = `900 30px ${SERIF}`; cx.textAlign = 'center'; cx.lineWidth = 4; cx.strokeStyle = 'rgba(0,0,0,.6)'; cx.strokeText(String(d), 0, 17); cx.fillStyle = goldGrad(-6, 17); cx.fillText(String(d), 0, 17); cx.restore();
+    serifText('日', -24, 14, 13, '#fff', 'center', '900');
+    spaced(hms, 48, 13, 17, '#fff', 2, 'center', MONO);
+  }
   cx.restore();
 }
 // 秘密基地の背景: 漆黒 + 深紅の光 + 細い格子 + 金の粒子
@@ -5634,7 +5662,10 @@ const Stamps = {
     }
     // ページ表示
     for (let p = 0; p < 2; p++) { cx.fillStyle = p === this.page ? LINE_GREEN : 'rgba(255,255,255,.3)'; circ(W / 2 - 8 + p * 16, 490, 4); cx.fill(); }
-    text('タップで大きく表示', W / 2, 466, 10, '#9a937e', 'center', 'normal');
+    if (COUNTDOWN) { const { d, hms } = xmasParts(); cx.save(); cx.fillStyle = 'rgba(150,8,24,.85)'; rr(W / 2 - 128, 454, 256, 22, 11); cx.fill(); cx.strokeStyle = 'rgba(240,192,64,.7)'; cx.lineWidth = 1; cx.stroke();
+      text(SEASON.eve ? `今夜はイブ！ クリスマスまで ${hms}` : `クリスマスまで あと${d}日 ${hms}`, W / 2, 469, 11, '#fff'); cx.restore();
+      text('メリクリはこのスタンプで！', W / 2, 506, 9, '#9a937e', 'center', 'normal'); }
+    else text('タップで大きく表示', W / 2, 466, 10, '#9a937e', 'center', 'normal');
     this.btns.forEach((b, i) => { const q = clamp((t - .3 - i * .06) * 5, 0, 1); cx.save(); cx.globalAlpha = q; if (i === 2) { cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = `rgba(6,199,85,${.15 + .1 * Math.sin(t * 4)})`; bevel(b.x - 6, b.y - 6, b.w + 12, b.h + 12, 14); cx.fill(); cx.restore(); } drawBtn(b, t); cx.restore(); });
     spaced('© AirIo Creative', W / 2, 632, 8, '#6f6a5a', 2);
     // 拡大表示
