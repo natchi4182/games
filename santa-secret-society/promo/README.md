@@ -14,6 +14,11 @@ LINEスタンプ「秘密結社S.A.N.T.A. サンタvsブラックルフ」のク
 画像には販売ページのQRコードと「LINE STORE『秘密結社S.A.N.T.A.』で検索」が入っています。
 動画は音なしなので、TikTok・リールでは投稿時にアプリ内の音源（クリスマス曲）を付けるとよく伸びます。
 
+## 予約投稿
+
+- X は XPoster、Instagram は muse で予約。日ごとの本文は `SCHEDULE.md`、取り込み用は `x_schedule.csv` / `instagram_schedule.csv`
+- TikTok・YouTubeショート（耀羽 絵空）は Postiz で 12/13 21:30・12/20 19:00・12/24 18:00 に予約済み
+
 ## 毎日の投稿文（そのまま貼り付け用）
 
 共通の最後の2行：
