@@ -1204,7 +1204,7 @@ function Funding(api) {
 // =====================================================================
 function Procure(api) {
   const C = 7, R = 8, S = 46, X0 = (W - C * S) / 2, Y0 = 150;
-  const T = ['🧸', '🚗', '🎮', '⚽', '📚', '🎸'];
+  const T = T_(['🧸', '🚗', '🎮', '⚽', '📚', '🎸'], ['🧧', '💴', '🎍', '🍊', '🐑', '🎏']);
   const TC = ['#c0392b', '#2980b9', '#8e44ad', '#27ae60', '#d35400', '#f1c40f'];
   const LIMIT = 60, TARGET = 2400;
   let g = [], state = 'idle', time = LIMIT, score = 0, combo = 0, clearT = 0, marked = null, sel = null, swapInfo = null, start = null, made = 0, maxCombo = 0, banner = 0, bannerTxt = '';
@@ -1297,7 +1297,7 @@ function Procure(api) {
     combo = 0; sel = null; doSwap(a, b, false);
   }
   function finish() {
-    api.end(score / TARGET, [`調達スコア: ${score} / ${TARGET}`, `確保したおもちゃ: ${made} 個`, `最大チェイン: ${maxCombo}`], 'TIME UP');
+    api.end(score / TARGET, [`調達スコア: ${score} / ${TARGET}`, `確保した${T_('おもちゃ', '品')}: ${made} 個`, `最大チェイン: ${maxCombo}`], 'TIME UP');
   }
   return {
     update(dt) {
@@ -1347,7 +1347,7 @@ function Procure(api) {
       hud('OP-03 ' + MISSIONS[2].name, time, `${score}pt`);
       const r0 = clamp(score / TARGET, 0, 1);
       gauge(54, r0, `QUOTA  ${Math.floor(r0 * 100)}%`);
-      text('隣のおもちゃとスワイプで入れ替え、3つ以上そろえろ', W / 2, 88, 12, '#e8dcc0');
+      text(T_('隣のおもちゃとスワイプで入れ替え、3つ以上そろえろ', '隣の品とスワイプで入れ替え、3つ以上そろえろ'), W / 2, 88, 12, '#e8dcc0');
       spaced('ASSEMBLY LINE 07', W / 2, 146 - 2, 7, '#8f876f', 2.5);
       // board
       { const fg = cx.createLinearGradient(0, Y0 - 10, 0, Y0 + R * S + 10); fg.addColorStop(0, '#34323c'); fg.addColorStop(1, '#101014');
@@ -3885,7 +3885,7 @@ if (NY) {
     fight: { date: '12月31日', story: '大晦日、K.R.A.M.P.U.S. の幹部「ブラックルフ」がお年玉金庫に単身潜入！\n除夜の鐘が鳴り終わる前に、屋上で決着をつけろ。' },
     delivery: { name: 'お年玉配布', icon: '🧧', date: '1月1日', story: 'あけましておめでとう。ついに決行の朝だ。ソリで世界中の家の煙突にお年玉を届けろ。\n初日の出を待って起きている子供に見られたら機密漏洩だ。' },
   };
-  for (const m of MISSIONS) { Object.assign(m, NYM[m.id] || {}); m.how = m.how.replace(/プレゼント/g, 'お年玉'); }
+  for (const m of MISSIONS) { Object.assign(m, NYM[m.id] || {}); m.how = m.how.replace(/プレゼント/g, 'お年玉').replace(/おもちゃ/g, '品'); }
 }
 // 成績優秀者だけに発令される追加ミッション
 const EXTRA = { id: 'defuse', code: 'OP-EX', name: '爆弾解除', genre: 'パズル', icon: '💣', date: T_('12月25日', '1月2日'), make: Defuse, extra: true,
@@ -4059,7 +4059,7 @@ const Title = {
     // メニュー
     if (t > 2.35) {
       this.btns.forEach((b, i) => { const q = clamp((t - 2.35 - i * .08) * 5, 0, 1); cx.save(); cx.globalAlpha = q; cx.translate((1 - q) * (i % 2 ? 60 : -60), 0); drawBtn(b, t); cx.restore(); });
-      { const lb = this.btns.find(b => b.line), q2 = clamp((t - 2.8) * 3, 0, 1); if (lb && q2 > 0) { cx.save(); cx.globalAlpha = q2; cx.translate(lb.x + lb.w - 4, lb.y - 2); cx.rotate(.18); cx.scale(1 + Math.sin(gT * 5) * .06, 1 + Math.sin(gT * 5) * .06); cx.fillStyle = '#06c755'; rr(-17, -8, 34, 15, 7); cx.fill(); text('NEW', 0, 4, 9, '#fff'); cx.restore(); } }
+      { const lb = this.btns.find(b => b.line), q2 = clamp((t - 2.8) * 3, 0, 1); if (lb && q2 > 0) { cx.save(); cx.globalAlpha = q2; cx.translate(lb.x + lb.w - 4, lb.y - 2); cx.rotate(.12); cx.scale(1 + Math.sin(gT * 3) * .03, 1 + Math.sin(gT * 3) * .03); cx.fillStyle = '#06c755'; rr(-22, -8, 44, 15, 7); cx.fill(); text('発売中', 0, 3.5, 8.5, '#fff'); cx.restore(); } }
       const q = clamp((t - 2.6) * 3, 0, 1); drawSeasonBadge(W / 2, 410, q); cx.globalAlpha = q;
       if (save.best) spaced(`BEST ${save.best.toFixed(1)}%  ·  RANK ${save.bestRank}`, W / 2, 622, 10, GOLD, 2);
       else text('全6ミッションの達成率で、あなたの評価が決まる', W / 2, 622, 11, '#9a937e', 'center', 'normal');
@@ -4706,7 +4706,7 @@ const Result = {
 
 const RANKS = [
   { min: 95, r: 'S', title: '伝説のサンタクロース', msg: '世界中の子供たちが、最高の笑顔で朝を迎えた。君の名は、結社の歴史に永遠に刻まれるだろう。来年は君が長官だ。' },
-  { min: 85, r: 'A', title: '筆頭エージェント', msg: 'ほぼ完璧な作戦だった。子供たちの歓声が北極まで届いている。今夜はゆっくりココアでも飲んでくれ。' },
+  { min: 85, r: 'A', title: '筆頭エージェント', msg: 'ほぼ完璧な作戦だった。子供たちの歓声が北極まで届いている。' + T_('今夜はゆっくりココアでも飲んでくれ。', '今日はゆっくりお雑煮でも食べてくれ。') },
   { min: 70, r: 'B', title: '一人前のエージェント', msg: '作戦は成功だ。いくつか取りこぼしはあったが、多くの子供たちが喜んでいる。来年はさらに上を目指せ。' },
   { min: 50, r: 'C', title: '見習いエージェント', msg: T_('なんとか夜は明けた…。プレゼントが届かなかった家もある。', 'なんとか新年は明けた…。お年玉が届かなかった家もある。') + 'トナカイたちと共に、一から鍛え直しだ。' },
   { min: 0, r: 'D', title: '石炭係', msg: 'これは…惨敗だ。K.R.A.M.P.U.S. の高笑いが聞こえる。君には来年、石炭の配達から始めてもらう。' },
@@ -5056,7 +5056,7 @@ const NameEntry = {
     ringFx(W / 2, 212, GOLD2, 260, .6, 5); ringFx(W / 2, 212, '#fff', 180, .4, 3);
     for (let k = 0; k < 70; k++) this.conf.push(this.mkConf(true));
     this.name.forEach((ch, i) => this.rockets.push({ ch, x: this.slotX(i), y: 212, vy: -rand(520, 620), vx: rand(-40, 40), d: i * .09, t: 0, h: (i * 60 + 10) % 360, boom: false }));
-    this.say = T_('伝説の始まりだ！ メリークリスマス！', '伝説の始まりだ！ 良いお年を！'); this.sayT = 0;
+    this.say = T_('伝説の始まりだ！ メリークリスマス！', '伝説の始まりだ！ 今年もよろしく！'); this.sayT = 0;
     setTimeout(() => go(Ranking, { hl: e.id, from: 'final' }), 1600);
   },
   mkConf(up) { return { x: up ? W / 2 + rand(-60, 60) : rand(0, W), y: up ? 220 : -10, vx: up ? rand(-280, 280) : rand(-30, 30), vy: up ? rand(-420, -150) : rand(60, 140), rot: rand(0, 6), vr: rand(-10, 10), col: pick(['#ff3b5c', GOLD2, '#4fd18b', '#7fb8ff', '#fff', '#ff9aef']) }; },
