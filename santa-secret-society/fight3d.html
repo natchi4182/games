@@ -127,6 +127,9 @@ if (EMBED) { addEventListener('error', e => failToParent(e.message)); addEventLi
   const b2 = document.getElementById('to2d'); b2.style.display = 'block'; b2.onclick = () => failToParent('portrait'); }
 if (EMBED) { document.getElementById('help').style.display = 'none'; document.querySelector('#rot a').style.display = 'none'; }
 const $ = id => document.getElementById(id);
+// 1月1日〜3日は「お年玉作戦」（本編と同じく ?date=MM-DD で上書きできる）
+const NY = (() => { let d = new Date(); try { const q = new URLSearchParams(location.search).get('date'); if (q) { const [mm, dd] = q.split(/[-\/]/).map(Number); if (mm && dd) d = new Date(d.getFullYear(), mm - 1, dd); } } catch (e) {} return d.getMonth() === 0 && d.getDate() <= 3; })();
+const T_ = (xmas, ny) => NY ? ny : xmas;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -562,7 +565,7 @@ function cutin(f, name, en) {
 function special(f) {
   act(f, 'special'); f.meter = 0; f.spFired = false;
   const mir = f === P && hyper > 0, col = f.S ? (mir ? 0xffd040 : 0xffc040) : 0xa040ff;
-  const name = mir ? 'ミラクル・プレゼント・レイン' : f.S ? 'プレゼント・ボム' : 'ブラック・コール', en = mir ? 'MIRACLE PRESENT RAIN' : f.S ? 'GIFT BOMB' : 'ABYSS ORB';
+  const name = mir ? T_('ミラクル・プレゼント・レイン', 'ミラクル・お年玉・レイン') : f.S ? T_('プレゼント・ボム', 'お年玉・ボム') : 'ブラック・コール', en = mir ? 'MIRACLE PRESENT RAIN' : f.S ? 'GIFT BOMB' : 'ABYSS ORB';
   cutin(f, name, en); slow = .2; slowT = .75; spFocus = { f, t: 0 };
   noise(.5, .3, 5000); tone(f.S ? 440 : 110, .6, 'sawtooth', .06, f.S ? 880 : 220); for (let i = 0; i < 5; i++) setTimeout(() => tone((f.S ? 660 : 160) * (1 + i * .2), .12, 'square', .04), i * 90);
   flash(.35, f.S ? '#ffd040' : '#a040ff'); camPunch = 1;
@@ -716,7 +719,7 @@ function giftRain(tgt) {
     const rib = new THREE.Mesh(new THREE.BoxGeometry(.34, .34, .08), new THREE.MeshStandardMaterial({ color: 0xffd860, metalness: 1, roughness: .3 })); m.add(box, rib);
     m.position.set(tgt.x + rand(-1.2, 1.2), 7 + rand(0, 2), rand(-.5, .5)); scene.add(m); gifts.push({ m, vy: -2, vr: rand(-6, 6) });
   }, i * 90);
-  say('MIRACLE!!', '9連プレゼント・レイン');
+  say('MIRACLE!!', T_('9連プレゼント・レイン', '9連お年玉・レイン'));
 }
 function updGifts(dt) { for (let i = gifts.length - 1; i >= 0; i--) { const g = gifts[i]; g.vy -= 20 * dt; g.m.position.y += g.vy * dt; g.m.rotation.x += g.vr * dt; g.m.rotation.y += g.vr * .7 * dt;
   if (g.m.position.y < .2) { const p = g.m.position.clone(); burst(p, 0xffd860, 30, 6, .6); burst(p, 0xff3b5c, 12, 4, .5); ring(p, 0xffd860, 2.2); noise(.2, .25, 1500); tone(600 + Math.random() * 400, .08, 'square', .04); shake = Math.max(shake, .4); scene.remove(g.m); gifts.splice(i, 1); } } }
@@ -786,7 +789,7 @@ function startXf(f) {
   const c = isP ? 0xffd060 : 0xb040ff;
   XFX.circle.material.map = isP ? RUNE.P : RUNE.E; XFX.circle.material.needsUpdate = true;
   XFX.pillar.material.color.setHex(c); XFX.core.material.color.setHex(isP ? 0xffffff : 0xff2040); XFX.light.color.setHex(c); for (const r of XFX.rings) r.material.color.setHex(c);
-  say(isP ? 'AWAKENING...' : 'BLACKRUF...', isP ? 'サンタの体に聖夜の力が満ちていく' : 'ブラックルフの怒りが爆発する', true);
+  say(isP ? 'AWAKENING...' : 'BLACKRUF...', isP ? T_('サンタの体に聖夜の力が満ちていく', 'サンタの体に新春の力が満ちていく') : 'ブラックルフの怒りが爆発する', true);
   for (let i = 0; i < 10; i++) setTimeout(() => tone((isP ? 220 : 110) * (1 + i * .22), .25, 'sawtooth', .05), i * 160);
 }
 function endXfx() { XFX.grp.visible = false; if (xf && xf.dimL) for (const [l, i0] of xf.dimL) l.intensity = i0; if (xf) { xf.f.jit = 0; if (xf.f.rig) xf.f.rig.inner.rotation.y = 0; } bloom.strength = .75; }
@@ -901,7 +904,7 @@ function frame(now) {
   const gdt = dt * slow;
   if (introT > 0) introT -= dt;
   else if (!over && !xf) { time -= gdt; if (time <= 0) { time = 0; over = true; overT = 0; const pl = P.hp >= E.hp ? E : P; act(pl, 'ko'); say('TIME UP', '', true); } }
-  if (over) { overT += dt; slow = Math.min(1, slow + dt * .5); if (overT > 2.2 && $('end').style.display !== 'flex') { const win = P.st !== 'ko'; say(win ? 'YOU WIN' : 'YOU LOSE', win ? 'ブラックルフを撃退した！' : 'クリスマスが奪われた…', true); $('end').style.display = EMBED ? 'none' : 'flex'; if (EMBED) { $('end').style.display = 'flex'; $('end').innerHTML = ''; setTimeout(() => toParent({ type: 'santa-fight-end', win, hpP: P.hp, hpE: E.hp, maxCombo: P.maxCombo || 0 }), 2200); } if (win) { for (let i = 0; i < 6; i++) setTimeout(() => burst(new THREE.Vector3(rand(-6, 6), rand(4, 8), rand(-6, -2)), new THREE.Color().setHSL(Math.random(), 1, .6), 60, 6, 1.2, -3), i * 250); } } }
+  if (over) { overT += dt; slow = Math.min(1, slow + dt * .5); if (overT > 2.2 && $('end').style.display !== 'flex') { const win = P.st !== 'ko'; say(win ? 'YOU WIN' : 'YOU LOSE', win ? 'ブラックルフを撃退した！' : T_('クリスマスが奪われた…', 'お年玉が奪われた…'), true); $('end').style.display = EMBED ? 'none' : 'flex'; if (EMBED) { $('end').style.display = 'flex'; $('end').innerHTML = ''; setTimeout(() => toParent({ type: 'santa-fight-end', win, hpP: P.hp, hpE: E.hp, maxCombo: P.maxCombo || 0 }), 2200); } if (win) { for (let i = 0; i < 6; i++) setTimeout(() => burst(new THREE.Vector3(rand(-6, 6), rand(4, 8), rand(-6, -2)), new THREE.Color().setHSL(Math.random(), 1, .6), 60, 6, 1.2, -3), i * 250); } } }
   const inp = { ...keys }; for (const k in pressed) { inp[k] = true; delete pressed[k]; }
   if (inp.assist) callDeer();
   if (!xf && !over && introT <= 0) { if (!hyperUsed && P.st !== 'ko' && !deer && (P.hp < 40 || P.combo >= 6)) startXf(P); else if (!rageOn && E.st !== 'ko' && E.hp > 0 && E.hp < 30) startXf(E); }
