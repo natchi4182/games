@@ -83,6 +83,7 @@ canvas{display:block;width:100%;height:auto}
 .tabs button{flex:1;background:none;border:0;padding:9px 6px;cursor:pointer;font-weight:700;color:var(--sumi-soft);border-bottom:3px solid transparent;white-space:nowrap;font-size:13px}
 .tabs button[aria-selected="true"]{color:var(--sumi);border-bottom-color:var(--tamago)}
 .pbody{padding:14px 16px;display:flex;flex-direction:column;gap:16px}
+.forecast{background:#fff8e6;border:1px solid #d4bf91;border-radius:6px;padding:10px 12px;font-size:13px}.forecast b{display:block;margin-bottom:4px}.fcrow{display:flex;flex-wrap:wrap;gap:4px 14px}.forecast .neg{color:#a3302a;font-weight:700}.forecast .warn{margin:6px 0 0;color:#a3302a;font-weight:700}.forecast .hint{margin:6px 0 0}
 .pfoot{padding:12px 16px 16px;border-top:1px solid #d4bf91;display:flex;gap:8px;flex-wrap:wrap}
 @media (max-width:900px){.pfoot{position:sticky;bottom:0;z-index:3;background:var(--hinoki);border-radius:0 0 6px 6px;box-shadow:0 -6px 12px rgba(43,33,24,.12);padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}.pfoot .btn{flex:1 1 0;min-width:0}.pfoot .btn.primary{flex-grow:1.7}}
 
@@ -1237,14 +1238,25 @@ function pickDish(){
   return null;
 }
 function devStart(id){
-  const d=devOf(id);if(!d||S.cash<d.dev||S.menuOn.includes(id)||(S.dev[id]&&S.dev[id].st==='dev'))return;
+  const d=devOf(id);if(!d||S.cash<d.dev||S.menuOn.includes(id)||(S.dev[id]&&(S.dev[id].st==='dev'||S.dev[id].redo)))return;
   S.cash-=d.dev;S.month.misc+=d.dev;
   S.dev[id]={st:'dev',left:Math.max(1,d.days-(hasT('kenkyu')?1:0))};
   log('朝',`「${d.name()}」の試作を始めた（${S.dev[d.id].left}日・${yen(d.dev)}）`,'info');
 }
 function devProgress(){
   for(const id in S.dev){
-    const v=S.dev[id];if(!v||v.st!=='dev')continue;
+    const v=S.dev[id];if(!v)continue;
+    if(v.redo){ // 品書きに載せたまま作り直し中。新しい方が良ければ切り替える
+      v.redo--;
+      if(v.redo<=0){
+        delete v.redo;const d=devOf(id);
+        const nq=Math.round((tasteCore()+d.qOff+(hasT('kenkyu')?4:0)+gauss()*4)*10)/10;
+        if(nq>v.q){log('朝',`作り直し完成：「${d.name()}」 出来は${nq.toFixed(1)}点（前は${v.q.toFixed(1)}点）。新しい方に切り替えた`,'good');v.q=nq}
+        else log('朝',`作り直し完成：「${d.name()}」 出来は${nq.toFixed(1)}点。前の${v.q.toFixed(1)}点の方が良いので、前の味のまま出す`,'info');
+      }
+      continue;
+    }
+    if(v.st!=='dev')continue;
     v.left--;
     if(v.left<=0){
       const d=devOf(id);
@@ -1268,6 +1280,12 @@ function devOn(id){
   }
   log('朝',`「${d.name()}」を品書きに載せた`,'info');
 }
+function devRedo(id){
+  const d=devOf(id),v=S.dev[id];if(!d||d.limited||!v||v.st!=='ready'||v.redo||S.cash<d.dev)return;
+  S.cash-=d.dev;S.month.misc+=d.dev;
+  v.redo=Math.max(1,d.days-(hasT('kenkyu')?1:0));
+  log('朝',`「${d.name()}」を品書きに載せたまま作り直し始めた（${v.redo}日・${yen(d.dev)}）。良くなったときだけ切り替える`,'info');
+}
 function devOff(id){
   const d=devOf(id);if(!d||d.limited)return;
   S.menuOn=S.menuOn.filter(x=>x!==id);
@@ -1284,7 +1302,8 @@ function devHTML(){
     else if(v.st==='dev'){status=`試作中・あと${v.left}日`;btn=`<button class="btn ghost" disabled>試作中</button>`}
     else{
       status=`出来 ${v.q.toFixed(1)}点${d.side?'・450円（原価110円）':`・${d.price().toLocaleString()}円（原価${yen(d.cost(bc))}）`}${on&&d.limited&&S.gentei?`・${fmtDate(S.gentei.until)}まで`:''}`;
-      btn=on?(d.limited?`<button class="btn ghost" disabled>販売中</button>`:`<button class="btn ghost" data-act="devoff" data-k="${d.id}">下ろす</button>`):`<span class="btns"><button class="btn accent" data-act="devon" data-k="${d.id}">品書きに載せる</button><button class="btn ghost" data-act="devstart" data-k="${d.id}" ${S.cash<d.dev?'disabled':''}>作り直す</button></span>`;
+      if(v.redo)status+=`・作り直し中（あと${v.redo}日）`;
+      btn=on?(d.limited?`<button class="btn ghost" disabled>販売中</button>`:`<span class="btns">${v.redo?'<button class="btn ghost" disabled>作り直し中</button>':`<button class="btn accent" data-act="devredo" data-k="${d.id}" ${S.cash<d.dev?'disabled':''}>作り直す（${yen(d.dev)}）</button>`}<button class="btn ghost" data-act="devoff" data-k="${d.id}">下ろす</button></span>`):`<span class="btns"><button class="btn accent" data-act="devon" data-k="${d.id}">品書きに載せる</button><button class="btn ghost" data-act="devstart" data-k="${d.id}" ${S.cash<d.dev?'disabled':''}>作り直す</button></span>`;
     }
     return `<div class="item${on?' on':''}"><div><b>${esc(d.name())}${on?' <span class="pill good">販売中</span>':''}</b><span>${esc(d.desc)}<br>${status}</span></div>${btn}</div>`;
   }).join('');
@@ -1328,7 +1347,7 @@ function oyakataLines(){
   {const e=Math.min(skillEff(GSK[S.menu.grade]),skillEff(NSK[S.menu.noodle]),skillEff(CSK[S.menu.chashu]));if(e<.8)L.push(`いい材料を使っても、腕が追いついてないと${Math.round(e*100)}%しか活きない。背伸びするより、腕に合った材料で磨け。`)}
   if(S.cash>3e6&&S.day>30&&GREQ[Math.min(4,S.menu.grade+1)]>(S.conn||0)&&S.day%6===0)L.push('いい材料は、いい付き合いからしか回ってこない。業者と会っておけ。');
   const weakDish=activeDev().find(d=>!d.side&&S.dev[d.id].q<tasteCore()-6);
-  if(weakDish)L.push(`「${weakDish.name()}」は看板より出来が落ちる（${S.dev[weakDish.id].q.toFixed(1)}点）。作り直すか、品書きから下ろせ。`);
+  if(weakDish)L.push(`「${weakDish.name()}」は看板より出来が落ちる（${S.dev[weakDish.id].q.toFixed(1)}点）。「作り直す」か、品書きから下ろせ。作り直している間も、いまの味で出せる。`);
   if(S.day>30&&menuCount()===0&&S.day%7===0)L.push('一本で勝負するのもいい。だが夏につけ麺、限定麺で話題を作る手もある。');
   if(!L.length)L.push(pick(['いい調子だ。数字を見る癖をつけろ。','昨日より一杯でも旨く。それだけだ。','常連の顔を覚えろ。それが一番の宣伝だ。']));
   return L.slice(0,3);
@@ -1579,6 +1598,40 @@ function finishTraining(){
   S.train=null;S.phase='morning';
   log('—',`${trainSpan(S.trainSummary.weeks)}の修行を終えて独立（${S.trainSummary.rank}）。「${S.name}」開業。${LOC[S.loc].name}、${STYLES[S.style].name}ラーメンで勝負する`,'info');
 }
+// いまの昼・夜の組み合わせで n 週過ごしたときの見込み（運の出来事・昇格・才能は含めない）
+function trainForecast(t,n){
+  const d=DAY_ACTS.find(x=>x.id===t.day),nt=NIGHT_ACTS.find(x=>x.id===t.night),r=ROLES[t.role];
+  const f={skill:t.skill,mgmt:t.mgmt,conn:t.conn,trust:t.trust,fat:t.fat,motiv:t.motiv,save:t.save,roleM:t.roleM,zeroAt:0};
+  const dim=v=>1-v/12;
+  const al=t.vCraft==='taste'?d.id==='steal'||nt.id==='soup':t.vCraft==='manage'?d.id==='watch'||nt.id==='study':t.vCraft==='people'?d.id==='watch'||nt.id==='net'||nt.id==='tour':false;
+  for(let i=1;i<=n;i++){
+    f.roleM++;
+    const eff=f.fat>85?.5:1;
+    f.skill+=(r.skill*d.mul+(nt.skill||0))*eff*dim(f.skill)*WK*(t.vCraft==='taste'?1.15:1);
+    f.mgmt+=(r.mgmt+(d.mgmt||0)+(nt.mgmt||0))*eff*dim(f.mgmt)*WK*(t.vCraft==='manage'?1.15:1);
+    f.conn+=(r.conn+(d.conn||0)+(nt.conn||0))*eff*dim(f.conn)*WK*(t.vCraft==='people'?1.15:1);
+    f.trust+=(d.trust+(nt.trust||0))*WK;
+    f.fat=clamp(f.fat+(10+(nt.fat||0)-12)*WK,0,110);
+    f.save+=Math.round((10000-(nt.cost||0)+(nt.save||0))*WK);
+    f.motiv+=(-3+(al?2:0)+(d.motiv||0)+(nt.motiv||0)+(f.fat>60?-6:0)+(t.role===0&&f.roleM>26?-3:0))*WK;
+    if(f.fat>=100){f.fat=50;f.motiv-=8;f.trust-=2}
+    f.skill=clamp(f.skill,0,10);f.mgmt=clamp(f.mgmt,0,10);f.conn=clamp(f.conn,0,10);f.trust=clamp(f.trust,0,100);f.motiv=clamp(f.motiv,0,100);
+    if(f.motiv<=0&&!f.zeroAt)f.zeroAt=i;
+  }
+  return f;
+}
+function forecastHTML(t){
+  if(!t.day||!t.night)return '';
+  const f=trainForecast(t,4),sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2),cls=(v,bad)=>bad?'neg':'';
+  const dm=f.motiv-t.motiv,df=f.fat-t.fat,ds=f.save-t.save;
+  const warn=f.zeroAt?`<p class="warn">このままだと${f.zeroAt}週目に心が0になり、修行を辞めることになる。夜は「しっかり休む」か「食べ歩き」にしよう。</p>`
+    :f.motiv<30?'<p class="warn">心が30を切る。まとめて進めると途中で止まる。休みを挟もう。</p>'
+    :f.fat>80?'<p class="warn">疲れがたまりすぎる。85を超えると身につき方が半分になる。</p>':'';
+  return `<div class="forecast"><b>この組み合わせで4週過ごすと（見込み）</b>
+    <div class="fcrow"><span>腕前 ${sg(f.skill-t.skill)}</span><span>経営 ${sg(f.mgmt-t.mgmt)}</span><span>人脈 ${sg(f.conn-t.conn)}</span><span>信頼 ${Math.round(t.trust)}→${Math.round(f.trust)}</span></div>
+    <div class="fcrow"><span class="${cls(dm,dm<0)}">心 ${Math.round(t.motiv)}→${Math.round(f.motiv)}</span><span class="${cls(df,df>0)}">疲労 ${Math.round(t.fat)}→${Math.round(f.fat)}</span><span class="${cls(ds,ds<0)}">貯金 ${ds>=0?'+':'−'}${yen(Math.abs(ds))}</span></div>
+    ${warn}<p class="hint">給料と生活費、心の自然なすり減り、疲れによる減りも含めた計算。出来事・叱責・昇格は運しだいで入っていない。</p></div>`;
+}
 function trainHTML(){
   const t=S.train;
   const bar=(lbl,v,max,cls='')=>`<div class="ax"><span>${lbl}</span><span class="axbar"><i class="${cls}" style="width:${clamp(v/max*100,0,100).toFixed(0)}%"></i></span><span class="axv">${max===10?v.toFixed(1):Math.round(v)}</span></div>`;
@@ -1603,6 +1656,7 @@ function trainHTML(){
     ${talentsTrainHTML(t)}
     ${done?'':`<div><h3>昼：店での仕事（いまは${ROLES[t.role].name}）</h3><div class="opt">${DAY_ACTS.map(a=>`<button data-act="trday" data-k="${a.id}" aria-pressed="${t.day===a.id}"><b>${esc(a.name)}</b><span>${esc(a.desc)}<br>${fx(a)}</span></button>`).join('')}</div></div>
     <div><h3>夜：自分の時間</h3><div class="opt">${NIGHT_ACTS.map(a=>`<button data-act="trnight" data-k="${a.id}" aria-pressed="${t.night===a.id}"><b>${esc(a.name)}</b><span>${esc(a.desc)}<br>${fx(a)}</span></button>`).join('')}</div></div>
+    ${forecastHTML(t)}
     <p class="hint">心は毎週少しずつすり減る。疲れ・叱責・長い下積みで大きく減り、0になると挫折する。休みと食べ歩き、昇格で戻る。</p>`}
    </div>
    <div class="pfoot trfoot">${done?'':'<button class="btn primary" data-act="trgo" data-n="1">1週間過ごす</button><button class="btn ghost" data-act="trgo" data-n="4">4週まとめて</button><button class="btn ghost" data-act="trgo" data-n="13">季節が変わるまで（13週）</button>'}<button class="btn ${done?'primary':'ghost'}" data-act="trend" ${t.m>=TRAIN_MIN?'':'disabled'}>${t.m>=TRAIN_MIN?'独立して開業する':`独立まであと${TRAIN_MIN-t.m}週`}</button></div>
@@ -2125,6 +2179,7 @@ document.addEventListener('click',e=>{
   if(a==='devstart'){const id=b.dataset.k;adGate('menuDev',()=>{devStart(id);save();render()});return}
   if(a==='devon'){devOn(b.dataset.k);save();render();return}
   if(a==='devoff'){devOff(b.dataset.k);save();render();return}
+  if(a==='devredo'){const id=b.dataset.k;adGate('menuDev',()=>{devRedo(id);save();render()});return}
   if(a==='modalcancel'){BF=null;RL=null;closeModal();render();return}
   if(a==='bfopen'){BF=null;RL=null;openModal(branchModal());return}
   if(a==='bf'){const k=b.dataset.k;BF[k]=k==='loc'?b.dataset.v:+b.dataset.v;openModal(branchModal());return}
