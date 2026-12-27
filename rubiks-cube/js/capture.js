@@ -17,8 +17,12 @@ export class FaceCapture {
     this.stop();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('このブラウザではカメラが使えません');
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    // iPhone の Safari は画面に置いていない video から絵が取れないことがあるので、見えない形で置く
     const v = document.createElement('video'); v.playsInline = true; v.muted = true; v.autoplay = true;
-    v.setAttribute('playsinline', ''); v.srcObject = this.stream;
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
+    v.srcObject = this.stream;
     await v.play().catch(() => {});
     this.video = v; this.image = null; this._loop();
   }
@@ -30,8 +34,16 @@ export class FaceCapture {
       img.src = url;
     });
   }
-  stopCamera() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; this.video = null; } }
-  stop() { this.stopCamera(); this.image = null; this.running = false; }
+  stopCamera() {
+    if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
+    if (this.video) { this.video.srcObject = null; this.video.remove(); this.video = null; }
+  }
+  stop() { this.stopCamera(); this.image = null; this.running = false; this.gen = (this.gen || 0) + 1; }
+  // 実際に絵が出ているか
+  get ready() {
+    if (this.video) return this.video.readyState >= 2 && this.video.videoWidth > 0;
+    return !!(this.image && this.image.naturalWidth);
+  }
   setZoom(z) { this.zoom = z; }
 
   _bindPan() {
@@ -47,8 +59,10 @@ export class FaceCapture {
 
   _loop() {
     if (this.running) return; this.running = true;
+    const gen = this.gen = (this.gen || 0) + 1;
     let lastSample = 0;
     const step = (t) => {
+      if (gen !== this.gen) return;
       if (!this.running || (!this.video && !this.image)) { this.running = false; return; }
       this._draw();
       if (t - lastSample > 120) { lastSample = t; this.onSample?.(this.sample()); }

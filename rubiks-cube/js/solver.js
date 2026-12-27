@@ -301,7 +301,13 @@
   if (typeof WorkerGlobalScope !== 'undefined' && root instanceof WorkerGlobalScope) {
     root.onmessage = (e) => {
       const { id, type, facelets, timeLimit } = e.data;
-      if (type === 'init') { const s = Date.now(); buildTables(); root.postMessage({ id, type: 'ready', ms: Date.now() - s }); return; }
+      if (type === 'init') {
+        // 前の Worker で作った表を受け取れば、作り直さずにすぐ使える
+        if (e.data.tables) { T = e.data.tables; root.postMessage({ id, type: 'ready', ms: 0 }); return; }
+        const s = Date.now(); buildTables();
+        root.postMessage({ id, type: 'ready', ms: Date.now() - s, tables: T });
+        return;
+      }
       if (type === 'solve') {
         const res = solve(facelets, { timeLimit, onProgress: (p) => root.postMessage({ id, type: 'progress', ...p }) });
         root.postMessage({ id, type: 'done', ...res });

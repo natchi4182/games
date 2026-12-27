@@ -22,7 +22,7 @@ button { font: inherit; color: inherit; }
 .content { width: 100%; max-width: 520px; margin: 0 auto; padding: 8px 16px calc(24px + var(--safe-bot)); display: flex; flex-direction: column; gap: 12px; }
 
 /* バー */
-.bar { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top)) 12px 8px; }
+.bar { display: grid; grid-template-columns: minmax(48px, auto) 1fr minmax(48px, auto); align-items: center; gap: 8px; padding: calc(8px + var(--safe-top)) 12px 8px; }
 .bar h2 { margin: 0; font-size: 18px; text-align: center; font-weight: 800; }
 .bar h2 small { font-size: 13px; color: var(--muted); margin-left: 4px; }
 .icon-btn { width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 22px; line-height: 1; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -108,7 +108,7 @@ h1 span { display: block; font-size: 44px; background: linear-gradient(90deg, #f
 .status.ng { color: var(--ng); }
 
 /* 解答 */
-.solve-panel { gap: 8px; background: linear-gradient(transparent, rgba(10, 12, 30, 0.75) 30%); }
+.solve-panel { gap: 8px; }
 .move-now { text-align: center; min-height: 2.6em; font-size: 14px; color: var(--muted); }
 .move-now b { display: block; font-size: 30px; color: var(--accent); line-height: 1.1; }
 .move-list { display: flex; gap: 5px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
@@ -136,3 +136,10 @@ h1 span { display: block; font-size: 44px; background: linear-gradient(90deg, #f
 
 @media (min-height: 760px) { h1 { font-size: 40px; } h1 span { font-size: 52px; } }
 [hidden] { display: none !important; }
+
+button, .btn, label.btn { touch-action: manipulation; }
+.bar-right { display: flex; gap: 6px; justify-content: flex-end; }
+.labels-btn { font-size: 15px; font-weight: 800; }
+.labels-btn.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.title-foot { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.title-foot .btn { padding: 4px 10px; font-size: 12px; }

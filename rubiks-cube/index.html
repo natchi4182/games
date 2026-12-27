@@ -33,7 +33,7 @@
         <button class="mode-card" data-action="goSolver">
           <span class="ico">💡</span><span><b>最短解答</b><small>最短の手順を計算して、動きで見せてくれる</small></span>
         </button>
-        <p class="tiny muted" id="solverStatus">解答エンジンを準備中…</p>
+        <div class="title-foot"><p class="tiny muted" id="solverStatus">解答エンジンを準備中…</p><button class="btn small ghost" data-action="toggleSound" id="btnSound">🔊 音あり</button></div>
       </div>
     </section>
 
@@ -52,7 +52,7 @@
       <header class="bar top-panel">
         <button class="icon-btn" data-action="leavePlay" aria-label="もどる">‹</button>
         <div class="stats"><span id="playLabel">ふつう</span><b id="timer">0:00.0</b><span><b id="moveCount">0</b> 手</span></div>
-        <button class="icon-btn" data-action="resetView" aria-label="視点を戻す">⟲</button>
+        <div class="bar-right"><button class="icon-btn labels-btn" data-action="toggleLabels" aria-label="面の名前を表示">前</button><button class="icon-btn" data-action="resetView" aria-label="視点を戻す">⟲</button></div>
       </header>
       <div id="hintBox" class="hint" hidden></div>
       <div class="bottom-panel play-panel">
@@ -111,7 +111,7 @@
       <header class="bar top-panel">
         <button class="icon-btn" data-action="leaveSolve" aria-label="もどる">‹</button>
         <h2>最短解答</h2>
-        <button class="icon-btn" data-action="resetView" aria-label="視点を戻す">⟲</button>
+        <div class="bar-right"><button class="icon-btn labels-btn" data-action="toggleLabels" aria-label="面の名前を表示">前</button><button class="icon-btn" data-action="resetView" aria-label="視点を戻す">⟲</button></div>
       </header>
       <div class="bottom-panel solve-panel">
         <p id="solveStatus" class="status"></p>

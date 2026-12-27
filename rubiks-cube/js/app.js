@@ -10,15 +10,22 @@ class SolverClient {
   constructor() { this.seq = 0; this.pending = new Map(); this.busy = false; this.onReady = null; this._spawn(); }
   _spawn() {
     this.ready = false;
-    this.w = new Worker('js/solver.js');
+    try { this.w = new Worker('js/solver.js'); }
+    catch (err) { this.failed = true; this.onFail?.(); return; }
+    this.w.onerror = (e) => {
+      e.preventDefault?.();
+      this.failed = true; this.busy = false;
+      for (const p of this.pending.values()) p.resolve({ error: '解答エンジンを読み込めませんでした。ページを読み込み直してください' });
+      this.pending.clear(); this.onFail?.();
+    };
     this.w.onmessage = (e) => {
       const d = e.data, p = this.pending.get(d.id);
-      if (d.type === 'ready') { this.ready = true; this.onReady?.(d.ms); return; }
+      if (d.type === 'ready') { if (d.tables) this.tables = d.tables; this.ready = true; this.onReady?.(d.ms); return; }
       if (!p) return;
       if (d.type === 'progress') p.onProgress?.(d);
       if (d.type === 'done') { this.pending.delete(d.id); this.busy = false; p.resolve(d); }
     };
-    this.w.postMessage({ type: 'init', id: 0 });
+    this.w.postMessage({ type: 'init', id: 0, tables: this.tables || null });
   }
   cancel() {
     if (!this.busy) return;
@@ -28,6 +35,7 @@ class SolverClient {
   }
   solve(facelets, timeLimit, onProgress) {
     this.cancel();
+    if (this.failed) return Promise.resolve({ error: '解答エンジンを読み込めませんでした。ページを読み込み直してください' });
     const id = ++this.seq; this.busy = true;
     return new Promise((resolve) => {
       this.pending.set(id, { resolve, onProgress });
@@ -37,6 +45,7 @@ class SolverClient {
 }
 const solver = new SolverClient();
 solver.onReady = () => { $('#solverStatus').textContent = '解答エンジン 準備OK'; };
+solver.onFail = () => { $('#solverStatus').textContent = '解答エンジンを読み込めませんでした（ヒント・解答は使えません）'; };
 
 // ---- 共通 ----
 const store = {
@@ -62,6 +71,8 @@ function show(id) {
   current = id;
   const stageVisible = ['scrTitle', 'scrPlay', 'scrSolve'].includes(id);
   $('#stage').style.visibility = stageVisible ? 'visible' : 'hidden';
+  view.paused = !stageVisible; // 見えないあいだは描画しない（電池の節約）
+  view.setLabels(prefs.labels && id !== 'scrTitle');
   view.autoSpin = id === 'scrTitle';
   view.enabled = id === 'scrPlay';
   $('#hintBox').hidden = true; $('#toast').hidden = true;
@@ -167,7 +178,7 @@ function finish() {
     else best = `ベスト ${fmtTime(rec.time)}（${rec.moves}手）`;
   }
   $('#clearBest').textContent = best;
-  setTimeout(() => { $('#clear').hidden = false; confetti(); }, 350);
+  setTimeout(() => { $('#clear').hidden = false; confetti(); sfx.clear(); buzz([30, 60, 30]); }, 350);
 }
 function confetti() {
   const box = $('#confetti'); box.innerHTML = '';
@@ -190,6 +201,8 @@ async function hint() {
   if (res.error) { box.textContent = res.error; return; }
   const m = res.moves[0];
   box.innerHTML = `次の一手 <b>${m}</b>${describeMove(m)}<br><small class="muted">あと ${res.length} 手${res.optimal ? '（最短）' : ''}でそろいます</small>`;
+  // まだ同じ状態なら、回す層を揺らして場所を見せる
+  if (view.idle && view.state.join() === state.join()) view.nudge(m);
 }
 async function undo() {
   if (play.done || !view.idle || !play.history.length) return;
@@ -269,6 +282,7 @@ function goCapture() {
 function capShot() {
   if (cap.step >= 6) return;
   if (capture.mode === 'none') { toast('カメラか写真を用意してね'); return; }
+  if (!capture.ready) { toast('カメラの準備中です。少し待ってね'); return; }
   const s = capture.sample(); if (!s) return;
   cap.faces[ORDER[cap.step]] = s; cap.step++;
   const vp = $('.viewport'); vp.animate([{ filter: 'brightness(2)' }, { filter: 'none' }], { duration: 250 });
@@ -347,7 +361,7 @@ function enterSolve(state, palette, from) {
   view.setPalette(palette); view.setState(state); view.resetView();
   show('scrSolve');
   renderSolve();
-  const st = $('#solveStatus');
+  const st = $('#solveStatus'); st.className = 'status'; st.textContent = '';
   if (isSolved(state)) { st.textContent = 'もうそろっています'; sol.searching = false; renderSolve(); return; }
   const fs = toFaceletString(state), chk = window.CubeSolver.faceletToCubie(fs);
   if (chk.error) { st.textContent = chk.error; st.className = 'status ng'; return; }
@@ -446,14 +460,74 @@ const actions = {
   editBack: () => { edit.origin === 'capture' ? goCapture() : goTitle(); },
   editClear: () => { const s = new Array(54).fill(-1); for (let f = 0; f < 6; f++) s[f * 9 + 4] = f; edit.state = s; edit.origin = 'paint'; renderEditor(); },
   editPlay: () => { if (edit.ok) startPhotoPlay(edit.state, edit.palette); },
-  editSolve: () => { if (edit.ok) enterSolve(edit.state, edit.palette, 'edit'); },
+  editSolve: () => {
+    if (!edit.ok) return;
+    enterSolve(edit.state, edit.palette, 'edit');
+    toast(edit.origin === 'capture' ? '手元のキューブは、1枚目に撮った面を「前」、そのとき上だった面を「上」にして持ってね' : '手元のキューブは、展開図の「前」を手前、「上」を上にして持ってね', 6000);
+  },
   leaveSolve, solPlay, solNext, solPrev, solNew,
   solFirst: () => jumpTo(0),
+  toggleLabels: () => setLabels(!prefs.labels),
+  toggleSound: () => setSound(!prefs.sound),
   solSpeed: () => { sol.speed = (sol.speed + 1) % SPEEDS.length; renderSolve(); },
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-action]'); if (!b) return;
+  view.settle();
   const fn = actions[b.dataset.action]; if (fn) fn();
 });
 
+// ---- 設定（面の名前・音） ----
+const prefs = { labels: store.get('labels', true), sound: store.get('sound', true) };
+function setLabels(on) {
+  prefs.labels = on; store.set('labels', on); view.setLabels(on && current !== 'scrTitle');
+  document.querySelectorAll('.labels-btn').forEach((b) => b.classList.toggle('on', on));
+}
+function setSound(on) {
+  prefs.sound = on; store.set('sound', on);
+  $('#btnSound').textContent = on ? '🔊 音あり' : '🔈 音なし';
+}
+
+// ---- 効果音（WebAudio で合成。ファイル不要） ----
+const sfx = {
+  ctx: null,
+  ensure() {
+    if (!prefs.sound) return null;
+    try {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return this.ctx;
+    } catch { return null; }
+  },
+  turn() {
+    const ctx = this.ensure(); if (!ctx) return;
+    const t = ctx.currentTime, len = 0.05;
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * len), ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800 + Math.random() * 600; bp.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.value = 0.5;
+    src.connect(bp).connect(g).connect(ctx.destination); src.start(t);
+  },
+  clear() {
+    const ctx = this.ensure(); if (!ctx) return;
+    const t = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + i * 0.11); g.gain.linearRampToValueAtTime(0.18, t + i * 0.11 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.11 + 0.6);
+      o.connect(g).connect(ctx.destination); o.start(t + i * 0.11); o.stop(t + i * 0.11 + 0.65);
+    });
+  },
+};
+view.onTurn = () => { sfx.turn(); };
+// 端末の振動（対応している Android など）
+const buzz = (ms) => { try { if (prefs.sound) navigator.vibrate?.(ms); } catch { /* 非対応 */ } };
+const _onMove = view.onMove;
+view.onMove = (m) => { buzz(8); _onMove(m); };
+// iPhone では最初のタップで音を有効にする必要がある
+window.addEventListener('pointerdown', () => sfx.ensure(), { once: true });
+
+setLabels(prefs.labels); setSound(prefs.sound);
 goTitle();

@@ -97,7 +97,7 @@ export class CubeView {
     }
   }
   _cancelAll() {
-    if (this.anim) { this._resetPivot(); this.anim = null; }
+    this._resetPivot(); this.anim = null;
     for (const q of this.queue) q.resolve(false);
     this.queue = []; this.busy = false; this.drag = null;
   }
@@ -123,6 +123,7 @@ export class CubeView {
   // ---- 手の実行 ----
   // アニメーション付きで回す。duration ms（speed で割る）
   play(move, duration = 260) {
+    this.settle();
     return new Promise((resolve) => {
       this.queue.push({ move, duration, resolve });
       this._next();
@@ -135,6 +136,7 @@ export class CubeView {
     const item = this.queue.shift();
     const pm = parseMove(item.move);
     this.busy = true;
+    this.onTurn?.(item.move);
     this._makePivot(pm.axis, pm.layers);
     this.anim = { axis: pm.axis, from: 0, to: pm.q * Math.PI / 2, start: performance.now(), dur: item.duration / this.speed,
       done: () => { this.state = applyMove(this.state, item.move); this._resetPivot(); this._paint(); this.busy = false; item.resolve(true); this._next(); } };
@@ -156,10 +158,56 @@ export class CubeView {
     const a = this.anim;
     if (a) {
       const k = Math.min(1, (t - a.start) / Math.max(1, a.dur));
-      if (this.pivot) this.pivot.rotation[AXIS[a.axis]] = a.from + (a.to - a.from) * ease(k);
+      if (this.pivot) this.pivot.rotation[AXIS[a.axis]] = a.fn ? a.fn(k) : a.from + (a.to - a.from) * ease(k);
       if (k >= 1) { this.anim = null; a.done(); }
     }
-    this.renderer.render(this.scene, this.camera);
+    if (!this.paused) this.renderer.render(this.scene, this.camera);
+  }
+
+  // ヒント用: 回す層を少しだけ揺らして見せる（状態は変えない）
+  nudge(move) {
+    if (!this.idle || !this.state) return;
+    const pm = parseMove(move), sign = Math.sign(pm.q);
+    this.busy = true;
+    this._makePivot(pm.axis, pm.layers);
+    this.anim = { nudge: true, axis: pm.axis, start: performance.now(), dur: 1500,
+      // 回す向きに 2 回、ちょんちょんと動かす
+      fn: (k) => sign * 0.34 * Math.abs(Math.sin(k * Math.PI * 2)) * (1 - k * 0.3),
+      done: () => { this._resetPivot(); this.busy = false; this._next(); } };
+  }
+
+  // 揺らし表示の途中なら、すぐ止める（操作の邪魔をしない）
+  settle() {
+    if (this.anim && this.anim.nudge) { const a = this.anim; this.anim = null; a.done(); }
+  }
+
+  // 面の名前（前・右・上…）を中心に表示
+  setLabels(on) {
+    if (!this.labels) {
+      this.labels = [];
+      const names = { U: '上', R: '右', F: '前', D: '下', L: '左', B: '後' };
+      STICKERS.forEach((st, i) => {
+        if (i % 9 !== 4) return;
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const x = c.getContext('2d');
+        // どの色の上でも読めるよう、白い丸の上に濃い文字
+        x.fillStyle = 'rgba(255,255,255,0.92)'; x.beginPath(); x.arc(128, 128, 112, 0, Math.PI * 2); x.fill();
+        x.lineWidth = 8; x.strokeStyle = 'rgba(27,31,59,0.85)'; x.stroke();
+        x.fillStyle = '#1b1f3b'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '800 118px "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif';
+        x.fillText(names[st.face], 128, 116);
+        x.font = '800 40px sans-serif'; x.fillStyle = 'rgba(27,31,59,0.6)'; x.fillText(st.face, 128, 200);
+        const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.72), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+        const n = new THREE.Vector3(...st.normal);
+        m.position.copy(n.clone().multiplyScalar(1.5 + 0.01));
+        // 上の面は奥が文字の上、下の面は手前が文字の上（展開図と同じ向き）
+        const ROT = { F: [0, 0], B: [0, Math.PI], R: [0, Math.PI / 2], L: [0, -Math.PI / 2], U: [-Math.PI / 2, 0], D: [Math.PI / 2, 0] }[st.face];
+        m.rotation.set(ROT[0], ROT[1], 0);
+        m.renderOrder = 2; this.scene.add(m); this.labels.push(m);
+      });
+    }
+    this.labels.forEach((m) => { m.visible = on; });
   }
 
   // ---- 入力 ----
@@ -174,6 +222,7 @@ export class CubeView {
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.settle();
       if (pointers.size > 1) { if (this.drag && this.drag.kind === 'layer' && this.drag.axis == null) this.drag = { kind: 'orbit', x: e.clientX, y: e.clientY }; return; }
       if (this.drag) return;
       let hit = null;
@@ -241,6 +290,7 @@ export class CubeView {
       if (q === 0 && Math.abs(angle) > 0.38) q = Math.sign(angle);
       q = Math.max(-2, Math.min(2, q));
       const name = moveName(d.axis, d.layer, q);
+      if (name) this.onTurn?.(name);
       this.busy = true;
       this.anim = { axis: d.axis, from: angle, to: q * Math.PI / 2, start: performance.now(), dur: 140,
         done: () => {
