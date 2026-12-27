@@ -66,10 +66,11 @@ const SEASON = (() => {
 })();
 const NY = SEASON.ny;
 // クリスマス（12/25 0:00）までの残りミリ秒。イブ当日も 25日0時まで数える
-function xmasMs() {
-  const n = new Date(), d = new Date(n.getFullYear(), SEASON.m - 1, SEASON.day, n.getHours(), n.getMinutes(), n.getSeconds(), n.getMilliseconds());
-  return new Date(d.getFullYear(), 11, 25) - d;
-}
+const DATE_SHIFT = (() => { const n = new Date(); return new Date(n.getFullYear(), SEASON.m - 1, SEASON.day) - new Date(n.getFullYear(), n.getMonth(), n.getDate()); })();
+function xmasMs() { const d = new Date(Date.now() + DATE_SHIFT); return new Date(d.getFullYear(), 11, 25) - d; }
+// 開いたまま日付が変わったら、タイトルやギャラリーにいるときだけ読み直して季節の表示を更新する
+const LOAD_DAY = new Date().toDateString();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && new Date().toDateString() !== LOAD_DAY && typeof scene !== 'undefined' && (scene === Title || scene === Stamps)) location.reload(); });
 function xmasParts() { const ms = Math.max(0, xmasMs()), z = v => String(v).padStart(2, '0'), sec = Math.floor(ms / 1000); return { d: Math.floor(sec / 86400), hms: `${z(Math.floor(sec / 3600) % 24)}:${z(Math.floor(sec / 60) % 60)}:${z(sec % 60)}` }; }
 // 12/1〜12/24 はタイトルとスタンプ画面にカウントダウンを出す
 const COUNTDOWN = !NY && SEASON.m === 12 && SEASON.day <= 24;
@@ -328,6 +329,7 @@ function bgmTick() {
   if (T === TRACKS.fight && BGM.hype !== bgmHype) { BGM.hype = bgmHype; BGM.toast = { name: T.name + (bgmHype === 2 ? '  -MIRACLE MIX-' : bgmHype === 1 ? '  -BERSERK MIX-' : ''), t: 0 }; }
   else if (BGM.hype === -1) { BGM.hype = 0; BGM.toast = { name: T.name, t: 0 }; }
   const sl = 60 / T.bpm / 4;
+  if (BGM.next < now - .25) BGM.next = now + .05;
   while (BGM.next < now + .12) { if (!muted) bgmStep(T, BGM.step, BGM.next); BGM.next += sl; BGM.step++; }
 }
 // 曲名の表示とビートに合わせた光
@@ -996,7 +998,8 @@ function drawMoney(e, x, y, r, sc = 1.35) {
 // ---------------------------------------------------------------- save
 const SAVE_KEY = 'santa_ops_v1';
 let save = { best: 0, bestRank: '', missions: {} };
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && typeof s === 'object') save = Object.assign(save, s); } catch (e) {}
+if (!save.missions || typeof save.missions !== 'object') save.missions = {};
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 
 // ---------------------------------------------------------------- scene mgr
@@ -1014,7 +1017,7 @@ function Research(api) {
   const LIMIT = 42;
   const deck = shuffle(kinds.flatMap((k, i) => [{ k, n: names[i] }, { k, n: names[i] }]));
   const cards = deck.map((d, i) => ({ ...d, i, col: i % COLS, row: Math.floor(i / COLS), open: true, done: false, f: 1, shake: 0 }));
-  let time = LIMIT, first = null, lock = 0, found = 0, miss = 0, preview = 1.3, combo = 0;
+  let time = LIMIT, first = null, lock = 0, found = 0, miss = 0, preview = 1.3, combo = 0, endIn = -1;
   function pos(c) { return { x: X0 + c.col * (CW + GAP), y: Y0 + c.row * (CH + GAP) }; }
   function finish() {
     const rate = found / 10 * 0.75 + (found === 10 ? 0.25 * Math.min(1, time / 20) : 0) - Math.max(0, miss - 5) * 0.015;
@@ -1024,6 +1027,7 @@ function Research(api) {
     update(dt) {
       for (const c of cards) { c.f = lerp(c.f, c.open || c.done ? 1 : 0, Math.min(1, dt * 14)); c.shake = Math.max(0, c.shake - dt); }
       if (preview > 0) { preview -= dt; if (preview <= 0) cards.forEach(c => c.open = false); return; }
+      if (endIn >= 0) { endIn -= dt; if (endIn < 0) finish(); return; }
       time -= dt;
       if (lock > 0) { lock -= dt; if (lock <= 0) cards.forEach(c => { if (!c.done) c.open = false; }); }
       if (time <= 0) finish();
@@ -1073,7 +1077,7 @@ function Research(api) {
             // 連続で当てると制限時間+1秒
             if (combo >= 2) { time += 1; popCall('+1秒', q.x + CW / 2, q.y + CH - 6, '#7fffb0', 18, .8); tone(1760, .12, 'triangle', .04); }
             first = null;
-            if (found === 10) setTimeout(finish, 350);
+            if (found === 10) endIn = .35;
           } else {
             miss++; combo = 0; SFX.bad(); c.shake = first.shake = 0.3; lock = 0.65; flashFx(.15, '255,40,60'); shake = 5; { const q2 = pos(c); popCall('×', q2.x + CW / 2, q2.y + CH / 2, '#ff4a5e', 44, .5); } first = null;
           }
@@ -2477,17 +2481,21 @@ function Fight3D(api) {
   if (!USE3D) return Fight(api);
   let frame = null, ready = false, done = false, t = 0, fb = null;
   const qs = new URLSearchParams(location.search), dq = qs.get('date') ? '&date=' + encodeURIComponent(qs.get('date')) : '';
-  const cleanup = () => { removeEventListener('message', onMsg); if (frame) frame.remove(); frame = null; fight3dOn = false; };
+  // 端末が縦向きのときは iframe ごと90度回して横画面で遊ばせる（2D版と同じ向き。画面の回転ロック中でも遊べる）
+  const place = () => { if (!frame) return; const rot = innerHeight > innerWidth;
+    frame.style.cssText = 'position:fixed;border:0;z-index:10;background:#000;' + (rot ? `left:${innerWidth}px;top:0;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:rotate(90deg)` : 'inset:0;width:100%;height:100%'); };
+  const cleanup = () => { removeEventListener('message', onMsg); removeEventListener('resize', place); if (frame) frame.remove(); frame = null; fight3dOn = false; };
   function onMsg(e) {
     const d = e.data; if (!d || !frame || e.source !== frame.contentWindow) return;
     if (d.type === 'santa-fight-ready') ready = true;
+    if (d.type === 'santa-fight-fail' && !done) { cleanup(); setLandscape(true); fb = Fight(api); return; }
     if (d.type === 'santa-fight-end' && !done) { done = true; cleanup(); const win = !!d.win, hpP = Math.max(0, d.hpP), hpE = Math.max(0, d.hpE);
       const rate = win ? .6 + .4 * hpP / 100 : .5 * (100 - hpE) / 100;
       api.end(rate, [win ? '勝利: 幹部を撃退した!' : '敗北: 幹部を取り逃がした…', `残り体力: ${Math.round(hpP)}%`, `与えたダメージ: ${Math.round(100 - hpE)}`, `最大コンボ: ${d.maxCombo || 0}`], win ? 'YOU WIN' : 'YOU LOSE'); }
   }
   function open() {
     frame = document.createElement('iframe'); frame.src = 'fight3d.html?embed=1' + dq; frame.allow = 'autoplay; fullscreen';
-    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:10;background:#000';
+    T3.release(); place(); addEventListener('resize', place);
     frame.onload = () => { try { frame.contentWindow.focus(); } catch (e) {} };
     document.body.appendChild(frame); addEventListener('message', onMsg); fight3dOn = true;
   }
@@ -3917,6 +3925,8 @@ const T3 = {
       Object.assign(f.style, { position: 'fixed', left: '0', top: '0', width: '8px', height: '8px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
       document.body.appendChild(f); this.el = f; } catch (e) { this.off = true; }
   },
+  // 3Dバトルの前にタイトル用の WebGL を手放して、端末のメモリと GPU を空ける（タイトルに戻れば読み直す）
+  release() { if (this.el) { try { this.el.remove(); } catch (e) {} this.el = null; } },
   get() {
     if (this.off || !this.el) return null;
     try { const a = this.el.contentWindow && this.el.contentWindow.__t3; if (a && a.fail) { this.off = true; return null; } return a && a.ready ? a : null; } catch (e) { this.off = true; return null; }
@@ -4345,7 +4355,7 @@ const Play = {
       for (let i = 0; i < 60; i++) { const a2 = rand(0, 7), v = rand(150, 600); parts.push({ x: W / 2, y: H / 2 - 20, vx: Math.cos(a2) * v, vy: Math.sin(a2) * v, life: 1, max: 1, col: good ? pick([GOLD2, '#fff', '#ff3b5c', '#4fd18b', '#7fb8ff']) : pick(['#ff3b5c', '#b44cff', '#fff']), size: 4, g: 200 }); } } });
   },
   pause() {
-    if (this.paused || this.done || this.cd > 0) return;
+    if (this.paused || this.done || this.cd > 0 || fight3dOn) return;
     this.paused = { t: 0, abortArm: false };
     for (const k in keys) keys[k] = false;
     const P = this;
@@ -4472,7 +4482,7 @@ const Play = {
     for (let x = -((gT * 60) % mw); x < W; x += mw) spaced(msg, x, 79.5, 9, '#ffe9ec', 2, 'left', MONO, '900');
     cx.restore();
   },
-  draw() {
+  draw(dt = 1 / 60) {
     // 停止中（ポーズ・終了演出）は画面を一度だけ撮っておき、フィルターは1回だけかける（重いフィルターを毎描画に掛けない）
     const needF = this.paused || (this.done && !(this.done.t < 1.2 && this.done.good));
     if (needF) { if (!this.snap && cv.width && cv.height) { this.g.draw(); const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); this.snap = c; } } else this.snap = null;
@@ -4481,7 +4491,7 @@ const Play = {
     if (this.paused) { const k = Math.min(1, this.paused.t * 5); cx.filter = `grayscale(${.8 * k}) blur(${2 * k}px)`; }
     if (this.done) { const z = 1 + Math.min(1, this.done.t * 1.5) * .1, r = (this.done.good ? -1 : 1) * Math.min(1, this.done.t * 1.5) * .04; cx.translate(W / 2, H / 2); cx.rotate(r); cx.scale(z, z); cx.translate(-W / 2, -H / 2); if (this.done.t < 1.2) cx.filter = this.done.good ? 'none' : 'grayscale(.7) contrast(1.2)'; else cx.filter = 'blur(2px) brightness(.7)'; }
     if (this.snap) cx.drawImage(this.snap, 0, 0, W, H); else this.g.draw(); cx.filter = 'none'; drawParts();
-    if (scrFlash > 0) { cx.fillStyle = `rgba(${scrFlashCol},${Math.min(1, scrFlash)})`; cx.fillRect(-20, -20, W + 40, H + 40); scrFlash = Math.max(0, scrFlash - 1 / 30); }
+    if (scrFlash > 0) { cx.fillStyle = `rgba(${scrFlashCol},${Math.min(1, scrFlash)})`; cx.fillRect(-20, -20, W + 40, H + 40); scrFlash = Math.max(0, scrFlash - dt * 2); }
     cx.restore();
     if (this.cd > 0) this.drawCountdown();
     this.drawPauseBtn();
@@ -5346,7 +5356,7 @@ const Fest = {
     if (K === 'eve') {
       if (this.once('bell', .2)) SFX.jingle();
       if (t > .4 && t < 3.2) { const q = (t - .4) / 2.6, x = lerp(-120, W + 120, q), y = 380 - Math.sin(q * Math.PI) * 220; for (let k = 0; k < 3; k++) this.trail.push({ x: x - 30 + rand(-6, 6), y: y + 8 + rand(-4, 4), life: rand(.6, 1.4) }); }
-      if (this.once('slam', 2.8)) { this.sh = 18; this.fl = .8; noise(.7, .4, 800); tone(55, .8, 'sawtooth', .1, -20); for (let i = 0; i < 4; i++) setTimeout(() => this.boom(rand(40, W - 40), rand(60, 260), [`hsl(${rand(0, 360)},100%,65%)`, GOLD2, '#fff']), i * 150); }
+      if (this.once('slam', 2.8)) { this.sh = 18; this.fl = .8; noise(.7, .4, 800); tone(55, .8, 'sawtooth', .1, -20); for (let i = 0; i < 4; i++) setTimeout(() => scene === Fest && this.boom(rand(40, W - 40), rand(60, 260), [`hsl(${rand(0, 360)},100%,65%)`, GOLD2, '#fff']), i * 150); }
     } else if (K === 'xmas') {
       if (this.once('grow', .1)) { noise(.8, .2, 3000); tone(220, 1.2, 'triangle', .05, 440); }
       this.orn.forEach((o, i) => { if (this.once('o' + i, o.at)) tone(1200 + i * 60, .05, 'triangle', .03); });
@@ -5355,7 +5365,7 @@ const Fest = {
     } else {
       for (const [k, at] of [['d0', .25], ['d1', .55], ['d2', .85], ['d3', 1.0], ['d4', 1.15]]) if (this.once(k, at)) { tone(55, .35, 'sine', .4, -25); noise(.15, .3, 300); this.sh = 8; }
       ['謹', '賀', '新', '年'].forEach((c, i) => { if (this.once('k' + i, 2.3 + i * .28)) { SFX.stamp(); this.sh = 12; this.fl = .25; burst(W / 2 + (i - 1.5) * 76, 150, [GOLD2, '#ff3b5c', '#fff'], 20, 220, .6, 3); } });
-      if (this.once('fan', 3.5)) { melody([[74, .5], [76, .5], [79, .5], [81, .5], [84, 1.5]], 180, 'triangle', .06); this.fl = .5; for (let i = 0; i < 5; i++) setTimeout(() => this.boom(rand(40, W - 40), rand(60, 300), [GOLD2, '#ffe9a0', '#ff3b5c']), i * 160); }
+      if (this.once('fan', 3.5)) { melody([[74, .5], [76, .5], [79, .5], [81, .5], [84, 1.5]], 180, 'triangle', .06); this.fl = .5; for (let i = 0; i < 5; i++) setTimeout(() => scene === Fest && this.boom(rand(40, W - 40), rand(60, 300), [GOLD2, '#ffe9a0', '#ff3b5c']), i * 160); }
       if (t > 3.4 && Math.random() < .25) this.rain.push({ x: rand(10, W - 10), y: -20, vy: rand(80, 160), r: rand(-.5, .5), vr: rand(-2, 2) });
     }
     // 共通：花火・紙吹雪
@@ -5577,7 +5587,9 @@ const Training = {
 // =====================================================================
 //  MAIN LOOP
 // =====================================================================
-go(SEASON.eve || SEASON.xday || (NY && SEASON.day === 1) ? Fest : Title);
+{ const festDay = SEASON.eve || SEASON.xday || (NY && SEASON.day === 1), key = 'santa_fest_seen', today = `${SEASON.m}-${SEASON.day}`;
+  let seen = ''; try { seen = localStorage.getItem(key) || ''; } catch (e) {}
+  if (festDay && seen !== today) { try { localStorage.setItem(key, today); } catch (e) {} go(Fest); } else go(Title); }
 let last = performance.now();
 let frameErr = 0;
 function frame(now) {
@@ -5662,8 +5674,8 @@ const Stamps = {
     }
     // ページ表示
     for (let p = 0; p < 2; p++) { cx.fillStyle = p === this.page ? LINE_GREEN : 'rgba(255,255,255,.3)'; circ(W / 2 - 8 + p * 16, 490, 4); cx.fill(); }
-    if (COUNTDOWN) { const { d, hms } = xmasParts(); cx.save(); cx.fillStyle = 'rgba(150,8,24,.85)'; rr(W / 2 - 128, 454, 256, 22, 11); cx.fill(); cx.strokeStyle = 'rgba(240,192,64,.7)'; cx.lineWidth = 1; cx.stroke();
-      text(SEASON.eve ? `今夜はイブ！ クリスマスまで ${hms}` : `クリスマスまで あと${d}日 ${hms}`, W / 2, 469, 11, '#fff'); cx.restore();
+    if (COUNTDOWN) { const { d, hms } = xmasParts(); cx.save(); cx.fillStyle = 'rgba(150,8,24,.85)'; rr(W / 2 - 112, 460, 224, 20, 10); cx.fill(); cx.strokeStyle = 'rgba(240,192,64,.7)'; cx.lineWidth = 1; cx.stroke();
+      text(SEASON.eve ? `今夜はイブ！ あと ${hms}` : `クリスマスまで あと${d}日 ${hms}`, W / 2, 474, 10.5, '#fff'); cx.restore();
       text('メリクリはこのスタンプで！', W / 2, 506, 9, '#9a937e', 'center', 'normal'); }
     else text('タップで大きく表示', W / 2, 466, 10, '#9a937e', 'center', 'normal');
     this.btns.forEach((b, i) => { const q = clamp((t - .3 - i * .06) * 5, 0, 1); cx.save(); cx.globalAlpha = q; if (i === 2) { cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = `rgba(6,199,85,${.15 + .1 * Math.sin(t * 4)})`; bevel(b.x - 6, b.y - 6, b.w + 12, b.h + 12, 14); cx.fill(); cx.restore(); } drawBtn(b, t); cx.restore(); });
